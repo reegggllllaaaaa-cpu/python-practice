@@ -93,17 +93,38 @@ textarea{min-height:calc(64px * var(--scale))}
 details{margin-top:6px}
 summary{padding:6px 0}
 }
+.leaveSpeed{margin-left:auto;min-height:34px;padding:3px 10px;font-size:.8rem}
+body.speed #toolbar{display:none}
+body.speed .prompt{font-size:1.28rem;line-height:1.6}
+body.speed .option{min-height:54px;font-size:1.04rem;line-height:1.55;padding:12px 16px}
+body.speed .feedback{font-size:1rem;line-height:1.75;padding:16px 18px;margin-top:14px}
+body.speed .explain{margin-top:10px;padding-top:10px}
+body.speed .explain p{line-height:1.8}
+body.speed .controls button{min-height:52px;font-size:1rem}
+body.speed .code.block{font-size:.95em;line-height:1.65}
+body.speed .meta .tag.last{display:none}
+@media(max-width:540px){
+body.speed{font-size:calc(17px * var(--scale))}
+body.speed .prompt{font-size:calc(1.22rem * var(--scale));line-height:1.5}
+body.speed .code.block{font-size:calc(.95rem * var(--scale));line-height:1.6}
+body.speed button.option{min-height:calc(54px * var(--scale));font-size:calc(1.04rem * var(--scale));padding:calc(10px * var(--scale)) calc(12px * var(--scale));line-height:1.45}
+body.speed .feedback{font-size:calc(.98rem * var(--scale));line-height:1.65;padding:calc(12px * var(--scale)) calc(14px * var(--scale));margin:calc(8px * var(--scale)) 0}
+body.speed .explain p{line-height:1.7}
+body.speed .card .controls{margin-top:auto}
+body.speed .card .controls button{min-height:calc(50px * var(--scale));font-size:calc(1rem * var(--scale))}
+body.speed .leaveSpeed{min-height:calc(30px * var(--scale));font-size:calc(.75rem * var(--scale))}
+}
 </style>
 </head>
 <body>
 <main>
 <header>
 <div><h1>Python 刷題</h1><p class="subtitle">W3Schools 練習 · 12/28 考前複習</p></div>
-<nav aria-label="頁面"><button id="practiceTab" aria-current="page">刷題</button><button id="statsTab">統計</button></nav>
+<nav aria-label="頁面"><button id="practiceTab" aria-current="page">刷題</button><button id="statsTab">統計</button><button id="speedTab">速刷</button></nav>
 </header>
 <p id="status" role="status" hidden></p>
 <section id="practice" aria-label="刷題">
-<div class="toolbar">
+<div class="toolbar" id="toolbar">
 <label for="chapter">Chapter</label>
 <select id="chapter" aria-label="選擇章節"></select>
 <div class="actions"><button id="shuffle">全部隨機</button><button id="wrong">只刷錯題</button></div>
@@ -178,6 +199,12 @@ try {
     state.lastLeft = saved.lastLeft || state.lastSeen;
     state.session.ids = saved.session.ids.filter(id => byId.has(id));
     state.session.index = Math.min(Math.max(0,saved.session.index || 0),state.session.ids.length);
+    if (state.session.mode === 'speed') state.session.speedStats ??= {correct:0,wrong:0};
+    if (state.backSession && !Array.isArray(state.backSession.ids)) delete state.backSession;
+    if (state.backSession) {
+      state.backSession.ids = state.backSession.ids.filter(id => byId.has(id));
+      state.backSession.index = Math.min(Math.max(0,state.backSession.index || 0),state.backSession.ids.length);
+    }
   }
 } catch { showStorageWarning(); }
 function fmtTime(ts) {
@@ -210,20 +237,37 @@ function shuffled(list) {
 }
 const wrongIds = () => questions.filter(q => state.records[q.id]?.wrong).map(q => q.id);
 function start(mode, chapter=chapters[0]) {
-  const ids = mode === 'wrong' ? wrongIds() :
-    mode === 'random' ? shuffled(questions.filter(q => !quiz(q) && playable(q)).map(q => q.id)) :
-    questions.filter(q => chapterKey(q) === chapter && playable(q)).map(q => q.id);
-  state.session = {mode,chapter,ids,index:0};
+  if (mode === 'speed') {
+    if (state.session.mode !== 'speed') state.backSession = state.session;
+    const eligible = questions.filter(q => !quiz(q) && playable(q) && !pending(q));
+    const wrong = shuffled(eligible.filter(q => state.records[q.id]?.wrong));
+    const rest = shuffled(eligible.filter(q => !state.records[q.id]?.wrong));
+    state.session = {mode:'speed',chapter,ids:[...wrong,...rest].map(q => q.id),index:0,speedStats:{correct:0,wrong:0}};
+  } else {
+    const ids = mode === 'wrong' ? wrongIds() :
+      mode === 'random' ? shuffled(questions.filter(q => !quiz(q) && playable(q)).map(q => q.id)) :
+      questions.filter(q => chapterKey(q) === chapter && playable(q)).map(q => q.id);
+    state.session = {mode,chapter,ids,index:0};
+  }
+  save();
+  show(false);
+}
+function exitSpeed() {
+  const back = state.backSession;
+  delete state.backSession;
+  state.session = back && Array.isArray(back.ids) ? back : defaultSession();
   save();
   show(false);
 }
 function show(stats) {
   get('practice').hidden = stats;
   get('stats').hidden = !stats;
-  for (const [id,active] of [['practiceTab',!stats],['statsTab',stats]]) {
+  const speed = state.session.mode === 'speed';
+  for (const [id,active] of [['practiceTab',!stats && !speed],['statsTab',stats],['speedTab',!stats && speed]]) {
     if (active) get(id).setAttribute('aria-current','page');
     else get(id).removeAttribute('aria-current');
   }
+  document.body.classList.toggle('speed', speed && !stats);
   if (stats) renderStats(); else render();
 }
 function missingList(container, rows) {
@@ -241,6 +285,7 @@ function missingList(container, rows) {
 }
 function render() {
   const session = state.session;
+  const speed = session.mode === 'speed';
   const card = get('card');
   get('chapter').value = session.mode === 'chapter' ? session.chapter : '';
   get('shuffle').setAttribute('aria-pressed',String(session.mode === 'random'));
@@ -250,27 +295,38 @@ function render() {
   const q = byId.get(session.ids[session.index]);
   const missing = session.mode === 'chapter' ? questions.filter(row => chapterKey(row) === session.chapter && !playable(row)) : [];
   if (!q) {
-    const label = session.ids.length ? '本輪完成' : session.mode === 'wrong' ? '目前沒有待重練的錯題' : '本章暫無可作答題目';
+    const label = speed ? '速刷完成' : session.ids.length ? '本輪完成' : session.mode === 'wrong' ? '目前沒有待重練的錯題' : '本章暫無可作答題目';
     card.append(make('h2',label));
+    if (speed) {
+      const s = session.speedStats || {correct:0,wrong:0};
+      card.append(make('p','本輪速刷 '+session.ids.length+' 題：答對 '+s.correct+' 題、答錯 '+s.wrong+' 題。'));
+    }
     const actions = make('div',undefined,'actions grid');
-    if (session.ids.length) actions.append(button('再練一輪',() => start(session.mode,session.chapter),'primary'));
+    if (session.ids.length) actions.append(button(speed ? '再速刷一輪' : '再練一輪',() => start(session.mode,session.chapter),'primary'));
     actions.append(button('查看統計',() => show(true)));
     if (wrongIds().length && session.mode !== 'wrong') actions.append(button('練習錯題',() => start('wrong')));
+    if (speed) actions.append(button('離開速刷',exitSpeed));
     card.append(actions);
     missingList(card,missing);
     return;
   }
 
   const meta = make('div',undefined,'meta');
-  meta.append(make('span',q.章節+' · 第 '+q.題號+' 題','tag'),make('span',titles[q.題型],'tag'));
-  if (pending(q)) meta.append(make('span','待確認','tag pending'));
-  if (state.lastLeft) meta.append(make('span','上次離開 '+fmtTime(state.lastLeft),'tag last'));
+  if (speed) {
+    meta.append(make('span',q.章節+' · 第 '+q.題號+' 題','tag'),make('span','速刷','tag'));
+    meta.append(button('離開速刷',exitSpeed,'leaveSpeed'));
+  } else {
+    meta.append(make('span',q.章節+' · 第 '+q.題號+' 題','tag'),make('span',titles[q.題型],'tag'));
+    if (pending(q)) meta.append(make('span','待確認','tag pending'));
+    if (state.lastLeft) meta.append(make('span','上次離開 '+fmtTime(state.lastLeft),'tag last'));
+  }
   const progress = make('div',undefined,'progress');
   const bar = make('progress');
   bar.max = session.ids.length;
   bar.value = session.index + (session.result ? 1 : 0);
   bar.setAttribute('aria-label','本輪進度');
-  progress.append(make('small',(session.index+1)+' / '+session.ids.length),bar);
+  const statText = speed ? ' · ✓ '+(session.speedStats?.correct || 0)+' ✗ '+(session.speedStats?.wrong || 0) : '';
+  progress.append(make('small',(session.index+1)+' / '+session.ids.length+statText),bar);
   const heading = rich(make('h2',undefined,'prompt'),q.排版 ?? [['t',q.題幹]],q.題型 === 'fill' || q.題型 === 'drag');
   heading.tabIndex = -1;
   card.append(meta,progress,heading);
@@ -279,7 +335,8 @@ function render() {
   const response = make('div',undefined,'grid');
   const feedback = make('div');
   const actions = make('div',undefined,'actions controls');
-  const next = button(session.index+1===session.ids.length?'完成本輪':'下一題',advance,'primary');
+  const lastOne = session.index+1===session.ids.length;
+  const next = button(speed ? (lastOne ? '完成速刷' : '下一題 →') : (lastOne ? '完成本輪' : '下一題'),advance,'primary');
   if (session.result) {
     actions.append(next);
   } else {
@@ -334,8 +391,14 @@ function render() {
     const label = {correct:'答對了',wrong:'答錯了',pending:'答案待確認 · 不計分',review:'請對照參考解',reveal:'已顯示答案 · 請自我對照'}[result.verdict];
     feedback.append(make('p'));
     feedback.firstChild.append(make('strong',label));
-    if (result.input.length) feedback.append(make('p','你的答案 '+result.input.join(' → '),'answer'));
-    feedback.append(make('p',(pending(q)||result.verdict==='review'?'參考解 ':'正確答案 ')+values(q).join(' → '),'answer'));
+    const answerText = values(q).join(' → ');
+    if (speed) {
+      if (result.input.length && result.verdict !== 'correct') feedback.append(make('p','你選了 '+result.input.join(' → '),'answer'));
+      feedback.append(make('p',(pending(q)||result.verdict==='review'?'參考解 ':'正確答案 ')+answerText,'answer'));
+    } else {
+      if (result.input.length) feedback.append(make('p','你的答案 '+result.input.join(' → '),'answer'));
+      feedback.append(make('p',(pending(q)||result.verdict==='review'?'參考解 ':'正確答案 ')+answerText,'answer'));
+    }
     if (q.可接受?.length) feedback.append(make('p','也可接受：'+q.可接受.map(set => set.join(' → ')).join('；'),'answer'));
     const explain = make('div',undefined,'explain');
     explain.append(make('strong','解析'),make('p',q.解析 || '對照官方原題。'));
@@ -351,6 +414,10 @@ function render() {
       if (verdict === 'correct') record.correct++;
       record.wrong = verdict === 'wrong';
       state.records[q.id] = record;
+      if (speed) {
+        session.speedStats ??= {correct:0,wrong:0};
+        session.speedStats[verdict]++;
+      }
     }
     save();
     render();
@@ -466,9 +533,11 @@ function renderStats() {
   details.append(make('summary','各章進度'),list);
   const current = byId.get(state.session.ids[state.session.index]);
   const lastLine = (state.lastLeft ? '上次離開：'+fmtTime(state.lastLeft)+(current?'（'+current.章節+' · 第 '+current.題號+' 題）':'') : '尚無離開紀錄')+'。';
+  const statsActions = make('div',undefined,'actions');
+  statsActions.append(button('開始速刷',() => start('speed'),'primary'),button('只刷錯題',() => start('wrong')));
   view.replaceChildren(make('h2','練習統計'),counts,make('p','答對率以已判分的作答次數計算。待確認題不計分。'),
     make('small',lastLine),
-    button('只刷錯題',() => start('wrong'),'primary'),details);
+    statsActions,details);
   missingList(view,questions.filter(q => !playable(q)));
 }
 const chapterSelect = get('chapter');
@@ -487,8 +556,28 @@ for (const [key, q] of chapterInfo) {
 chapterSelect.addEventListener('change',() => start('chapter',chapterSelect.value));
 get('shuffle').addEventListener('click',() => start('random'));
 get('wrong').addEventListener('click',() => start('wrong'));
-get('practiceTab').addEventListener('click',() => show(false));
+get('practiceTab').addEventListener('click',() => { if (state.session.mode === 'speed') exitSpeed(); else show(false); });
 get('statsTab').addEventListener('click',() => show(true));
+get('speedTab').addEventListener('click', () => { if (state.session.mode === 'speed') show(false); else start('speed'); });
+addEventListener('keydown', event => {
+  if (state.session.mode !== 'speed' || get('practice').hidden) return;
+  if (event.target.matches?.('input,textarea,select')) return;
+  const card = get('card');
+  if (state.session.result) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      card.querySelector('.controls button.primary')?.click();
+    }
+    return;
+  }
+  const buttons = card.querySelectorAll('.controls button');
+  if (event.key === 'h' || event.key === 'H') { event.preventDefault(); buttons[0]?.click(); }
+  else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); buttons[1]?.click(); }
+  else if (/^[1-9]$/.test(event.key)) {
+    const option = card.querySelectorAll('button.option')[Number(event.key)-1];
+    if (option) { event.preventDefault(); option.click(); }
+  }
+});
 // 依裝置與螢幕尺寸調整手機版比例，讓內容剛好占滿一頁。
 function adaptDevice() {
   const w = innerWidth, h = innerHeight;
