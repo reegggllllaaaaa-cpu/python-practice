@@ -39,6 +39,7 @@ label{display:block;font-weight:650}
 .feedback{margin:16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--light);overflow-wrap:anywhere}
 .feedback.wrong{background:#fcebed;border-color:#f0c9cd}.feedback.wrong strong{color:var(--bad)}
 .feedback.pending{background:#fff6e6}.feedback p+p{margin-top:5px}
+.hintbox{margin:10px 0;padding:10px 12px;border:1px solid #ecdcb8;border-radius:10px;background:#fff8e8;font-size:.88rem;overflow-wrap:anywhere}.hintbox p{margin-top:4px}
 a{color:var(--green);text-underline-offset:3px}.source{display:inline-block;margin-top:14px}
 .progress{margin-bottom:16px}progress{width:100%;height:8px;accent-color:var(--green);display:block}
 #status{margin:0 0 10px;color:var(--warn)}
@@ -81,6 +82,7 @@ button.option{width:100%;min-height:calc(46px * var(--scale));padding:calc(8px *
 .card .controls button{flex:1;min-height:calc(44px * var(--scale));font-size:calc(.9rem * var(--scale))}
 .source{margin-top:calc(8px * var(--scale));font-size:calc(.75rem * var(--scale))}
 .feedback{margin:calc(8px * var(--scale)) 0;padding:calc(10px * var(--scale)) calc(12px * var(--scale));border-radius:10px;font-size:calc(.86rem * var(--scale))}
+.hintbox{margin:calc(8px * var(--scale)) 0;padding:calc(8px * var(--scale)) calc(10px * var(--scale));font-size:calc(.84rem * var(--scale))}
 textarea{min-height:calc(64px * var(--scale))}
 .drag-picked{min-height:calc(42px * var(--scale));margin:4px 0;padding:4px}
 .drag-pool button,.drag-picked button{min-height:calc(38px * var(--scale))}
@@ -257,19 +259,49 @@ function render() {
   heading.tabIndex = -1;
   card.append(meta,progress,heading);
   if (q.題型調整) card.append(make('small',q.題型調整));
+  if (session.hint && !session.result) card.append(hintBox(q));
   const response = make('div',undefined,'grid');
   const feedback = make('div');
   const actions = make('div',undefined,'actions controls');
   const next = button(session.index+1===session.ids.length?'完成本輪':'下一題',advance,'primary');
-  next.hidden = !session.result;
-  actions.append(next,button('跳過',advance));
-  if (session.result) actions.lastChild.hidden = true;
+  if (session.result) {
+    actions.append(next);
+  } else {
+    actions.append(
+      button(session.hint ? '收起提示' : '提示',() => { session.hint = !session.hint; save(); render(); card.querySelector('h2')?.focus(); }),
+      button('看答案',reveal),
+      button('跳過',advance));
+  }
   card.append(response,feedback,actions,link(q));
   missingList(card,missing);
 
+  function hintBox(question) {
+    const node = make('div',undefined,'hintbox');
+    node.append(make('strong','提示'));
+    const parts = [];
+    const ans = values(question).map(String);
+    if (question.題型 === 'choice' || question.題型 === 'tf') {
+      const wrong = (question.選項 ?? []).map(String).filter(o => !ans.includes(o) && !(question.可接受 ?? []).some(set => set.map(String).includes(o)));
+      if (question.題型 === 'choice' && wrong.length > 1) parts.push('可先排除：' + wrong[0]);
+    } else if (question.題型 === 'fill' || question.題型 === 'drag') {
+      parts.push('答案共 ' + ans.length + ' 格（每格字元數：' + ans.map(v => v.length).join('、') + '）');
+    }
+    if (question.解析) parts.push(question.解析);
+    for (const text of parts) node.append(make('p',text,'answer'));
+    return node;
+  }
+  function reveal() {
+    session.result = {input:[],verdict:'reveal'};
+    delete session.hint;
+    save();
+    render();
+    card.querySelector('.feedback')?.setAttribute('tabindex','-1');
+    card.querySelector('.feedback')?.focus();
+  }
   function advance() {
     session.index++;
     delete session.result;
+    delete session.hint;
     save();
     render();
     card.querySelector('h2')?.focus();
@@ -278,15 +310,16 @@ function render() {
     feedback.replaceChildren();
     feedback.className = 'feedback '+(result.verdict==='wrong'?'wrong':result.verdict==='pending'?'pending':'');
     feedback.setAttribute('role','status');
-    const label = {correct:'答對了',wrong:'答錯了',pending:'答案待確認 · 不計分',review:'請對照參考解'}[result.verdict];
+    const label = {correct:'答對了',wrong:'答錯了',pending:'答案待確認 · 不計分',review:'請對照參考解',reveal:'已顯示答案 · 請自我對照'}[result.verdict];
     feedback.append(make('p'));
     feedback.firstChild.append(make('strong',label));
-    feedback.append(make('p','你的答案 '+result.input.join(' → '),'answer'),
+    if (result.input.length) feedback.append(make('p','你的答案 '+result.input.join(' → '),'answer'));
+    feedback.append(
       make('p',(pending(q)||result.verdict==='review'?'參考解 ':'答案 ')+values(q).join(' → '),'answer'),
       make('p',q.解析));
   }
   function grade(input,verdict) {
-    if (session.result?.verdict && session.result.verdict !== 'review') return;
+    if (session.result?.verdict && !['review','reveal'].includes(session.result.verdict)) return;
     session.result = {input,verdict};
     if (verdict === 'correct' || verdict === 'wrong') {
       const record = state.records[q.id] ?? {attempts:0,correct:0,wrong:false};
@@ -309,7 +342,7 @@ function render() {
   }
   if (session.result) {
     display(session.result);
-    if (session.result.verdict === 'review') {
+    if (session.result.verdict === 'review' || session.result.verdict === 'reveal') {
       const review = make('div',undefined,'actions');
       review.append(button('自己判為答對',() => grade(session.result.input,'correct')),
         button('加入錯題',() => grade(session.result.input,'wrong')));
