@@ -353,17 +353,16 @@ function render() {
     node.append(make('strong','提示'));
     const parts = [];
     const ans = values(question).map(String);
-    if (question.題型 === 'choice' || question.題型 === 'tf') {
-      if (question.題型 === 'choice') {
-        const wrong = [...new Set((question.選項 ?? []).map(String))].filter(o => !ans.includes(o) && !(question.可接受 ?? []).some(set => set.map(String).includes(o)));
-        if (wrong.length) parts.push('可先排除：' + wrong[0]);
-      } else {
-        parts.push('想想題目敘述是正確（True）還是錯誤（False）。');
-      }
-    } else if (question.題型 === 'fill' || question.題型 === 'drag') {
+    if (question.題型 === 'fill' || question.題型 === 'drag') {
       parts.push('答案共 ' + ans.length + ' 格（每格字元數：' + ans.map(v => v.length).join('、') + '）');
     }
-    if (!parts.length) parts.push('先回想這個章節的核心語法與概念。');
+    const masks = [...new Set([...ans, ...(question.可接受 ?? []).flat().map(String)])]
+      .filter(v => v.length >= 2)
+      .sort((a,b) => b.length - a.length)
+      .map(v => /^[A-Za-z_][A-Za-z0-9_]*$/.test(v) ? '\\b' + v + '\\b' : v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    let tip = question.解析 || '';
+    if (tip && masks.length) tip = tip.replace(new RegExp(masks.join('|'),'g'),'＿＿');
+    if (tip) parts.push(tip); else parts.push('先回想這個章節的核心語法與概念。');
     for (const text of parts) node.append(make('p',text,'answer'));
     return node;
   }
