@@ -28,7 +28,7 @@ select,input,textarea{width:100%;min-width:0;padding:10px 12px}textarea{resize:v
 label{display:block;font-weight:650}
 .grid{display:grid;gap:10px;margin:16px 0}
 .meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:.9rem}
-.tag{background:var(--light);border-radius:6px;padding:2px 8px;font-weight:650}
+.tag{background:var(--light);border-radius:6px;padding:2px 8px;font-weight:650}.tag.last{background:#edf1f4;color:#52616b}
 .pending{background:#fff1d8;color:var(--warn)}
 .prompt,.answer{white-space:pre-wrap;overflow-wrap:anywhere}
 .code{font-family:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace;font-weight:500;font-size:.95em;background:#edf3f0;border-radius:5px;padding:1px 6px;white-space:pre-wrap}
@@ -40,6 +40,7 @@ label{display:block;font-weight:650}
 .feedback.wrong{background:#fcebed;border-color:#f0c9cd}.feedback.wrong strong{color:var(--bad)}
 .feedback.pending{background:#fff6e6}.feedback p+p{margin-top:5px}
 .hintbox{margin:10px 0;padding:10px 12px;border:1px solid #ecdcb8;border-radius:10px;background:#fff8e8;font-size:.88rem;overflow-wrap:anywhere}.hintbox p{margin-top:4px}
+.explain{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.explain strong{display:block;font-size:.82rem;color:var(--muted)}.explain p{margin-top:3px}
 a{color:var(--green);text-underline-offset:3px}.source{display:inline-block;margin-top:14px}
 .progress{margin-bottom:16px}progress{width:100%;height:8px;accent-color:var(--green);display:block}
 #status{margin:0 0 10px;color:var(--warn)}
@@ -168,23 +169,37 @@ const pending = q => q.來源狀態 === '待確認';
 const answer = q => q.參考答案 ?? q.答案;
 const values = q => [].concat(answer(q));
 const defaultSession = () => ({mode:'chapter',chapter:chapters[0],ids:questions.filter(q => chapterKey(q) === chapters[0] && playable(q)).map(q => q.id),index:0});
-let state = {records:{},session:defaultSession()};
+let state = {records:{},session:defaultSession(),lastSeen:0,lastLeft:0};
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
   if (saved?.records && Array.isArray(saved.session?.ids)) {
     state = saved;
+    state.lastSeen = saved.lastSeen || 0;
+    state.lastLeft = saved.lastLeft || state.lastSeen;
     state.session.ids = saved.session.ids.filter(id => byId.has(id));
     state.session.index = Math.min(Math.max(0,saved.session.index || 0),state.session.ids.length);
   }
 } catch { showStorageWarning(); }
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
 function showStorageWarning() {
   get('status').textContent = '瀏覽器無法使用本機儲存，目前進度只保留在此分頁。';
   get('status').hidden = false;
 }
 function save() {
+  state.lastSeen = Date.now();
   try { localStorage.setItem(storageKey,JSON.stringify(state)); }
   catch { showStorageWarning(); }
 }
+function markLeft() {
+  state.lastLeft = Date.now();
+  save();
+}
+addEventListener('pagehide', markLeft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') markLeft(); });
 function shuffled(list) {
   const copy = [...list];
   for (let i=copy.length-1; i>0; i--) {
@@ -249,6 +264,7 @@ function render() {
   const meta = make('div',undefined,'meta');
   meta.append(make('span',q.章節+' · 第 '+q.題號+' 題','tag'),make('span',titles[q.題型],'tag'));
   if (pending(q)) meta.append(make('span','待確認','tag pending'));
+  if (state.lastLeft) meta.append(make('span','上次離開 '+fmtTime(state.lastLeft),'tag last'));
   const progress = make('div',undefined,'progress');
   const bar = make('progress');
   bar.max = session.ids.length;
@@ -302,6 +318,7 @@ function render() {
     session.index++;
     delete session.result;
     delete session.hint;
+    delete session.draft;
     save();
     render();
     card.querySelector('h2')?.focus();
@@ -314,13 +331,22 @@ function render() {
     feedback.append(make('p'));
     feedback.firstChild.append(make('strong',label));
     if (result.input.length) feedback.append(make('p','你的答案 '+result.input.join(' → '),'answer'));
-    feedback.append(
-      make('p',(pending(q)||result.verdict==='review'?'參考解 ':'答案 ')+values(q).join(' → '),'answer'),
-      make('p',q.解析));
+    feedback.append(make('p',(pending(q)||result.verdict==='review'?'參考解 ':'答案 ')+values(q).join(' → '),'answer'));
+    if (q.可接受?.length) feedback.append(make('p','也可接受：'+q.可接受.map(set => set.join(' → ')).join('；'),'answer'));
+    const explain = make('div',undefined,'explain');
+    explain.append(make('strong','解析'),make('p',q.解析 || '對照官方原題。'));
+    if (result.verdict === 'wrong' && result.input.length) {
+      const tip = q.題型 === 'choice' || q.題型 === 'tf'
+        ? '你選的「'+result.input.join(' → ')+'」不是本題答案；正確是「'+values(q).join(' → ')+'」。'
+        : '你的答案「'+result.input.join(' → ')+'」與正確答案不符'+(q.可接受?.length?'，可對照上面「也可接受」的寫法':'')+'。';
+      explain.append(make('p',tip,'answer'));
+    }
+    feedback.append(explain);
   }
   function grade(input,verdict) {
     if (session.result?.verdict && !['review','reveal'].includes(session.result.verdict)) return;
     session.result = {input,verdict};
+    delete session.draft;
     if (verdict === 'correct' || verdict === 'wrong') {
       const record = state.records[q.id] ?? {attempts:0,correct:0,wrong:false};
       record.attempts++;
@@ -385,6 +411,7 @@ function render() {
   }
 
   const form = make('form',undefined,'grid');
+  const savedDraft = session.draft?.id === q.id && Array.isArray(session.draft.values) ? session.draft.values : [];
   const inputs = values(q).map((_,i) => {
     const field = make(q.檢查縮排 ? 'textarea' : 'input');
     field.id = 'fill-'+i;
@@ -392,11 +419,14 @@ function render() {
     field.autocomplete = 'off';
     field.autocapitalize = 'off';
     field.spellcheck = false;
+    field.value = savedDraft[i] ?? '';
     const label = make('label',values(q).length===1?'你的答案':'第 '+(i+1)+' 格');
     label.htmlFor = field.id;
     form.append(label,field);
     return field;
   });
+  const saveDraft = () => { session.draft = {id:q.id,values:inputs.map(input => input.value)}; save(); };
+  inputs.forEach(input => input.addEventListener('input', saveDraft));
   const submitButton = make('button','送出答案','primary');
   submitButton.type = 'submit';
   form.append(submitButton);
@@ -436,7 +466,10 @@ function renderStats() {
     list.append(make('li',chapterInfo.get(chapter).章節+' · 已練 '+tried+' / '+eligible+' · 待重練 '+wrong));
   }
   details.append(make('summary','各章進度'),list);
+  const current = byId.get(state.session.ids[state.session.index]);
+  const lastLine = (state.lastLeft ? '上次離開：'+fmtTime(state.lastLeft)+(current?'（'+current.章節+' · 第 '+current.題號+' 題）':'') : '尚無離開紀錄')+'。';
   view.replaceChildren(make('h2','練習統計'),counts,make('p','答對率以已判分的作答次數計算。待確認題不計分。'),
+    make('small',lastLine),
     button('只刷錯題',() => start('wrong'),'primary'),details);
   missingList(view,questions.filter(q => !playable(q)));
 }
