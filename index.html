@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Python 刷題</title>
 <style>
-:root{color-scheme:light;--ink:#172c29;--muted:#4b625d;--green:#075947;--light:#e8f4ee;--line:#ccdcd4;--paper:#fff;--warn:#7a4a0c;--bad:#8a292e}
+:root{color-scheme:light;--scale:1;--ink:#172c29;--muted:#4b625d;--green:#075947;--light:#e8f4ee;--line:#ccdcd4;--paper:#fff;--warn:#7a4a0c;--bad:#8a292e}
 *{box-sizing:border-box}
 body{margin:0;background:#f3f7f4;color:var(--ink);font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif}
 main{width:min(850px,100%);margin:auto;padding:24px 24px 64px}
@@ -51,41 +51,42 @@ details{margin-top:12px}summary{cursor:pointer;padding:10px 0}
 .drag-pool button,.drag-picked button{min-width:48px;font-family:Consolas,monospace}
 .drag-picked{padding:8px;border:1px dashed var(--line);border-radius:8px;min-height:64px;margin:8px 0}
 @media(max-width:540px){
-body{font-size:15px}
-main{padding:8px 10px 14px}
-header{align-items:center;flex-direction:row;justify-content:space-between;gap:8px;margin:0 0 8px}
-h1{font-size:1.25rem}
+body{font-size:calc(15px * var(--scale))}
+main{min-height:100dvh;display:flex;flex-direction:column;padding:calc(8px * var(--scale)) 10px calc(12px * var(--scale))}
+header{align-items:center;flex-direction:row;justify-content:space-between;gap:8px;margin:0 0 calc(8px * var(--scale))}
+h1{font-size:calc(1.25rem * var(--scale))}
 .subtitle{display:none}
 nav{gap:6px;flex-wrap:nowrap}
-nav button{min-height:34px;padding:4px 12px;font-size:.82rem}
-.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:8px;margin-bottom:8px;border-radius:12px}
+nav button{min-height:calc(34px * var(--scale));padding:4px 12px;font-size:calc(.82rem * var(--scale))}
+#practice{flex:1;display:flex;flex-direction:column;min-height:0}
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:calc(8px * var(--scale));margin-bottom:calc(8px * var(--scale));border-radius:12px}
 .toolbar label{display:none}
-.toolbar select{min-height:38px;padding:4px 8px;font-size:.82rem}
+.toolbar select{min-height:calc(40px * var(--scale));padding:4px 8px;font-size:calc(.82rem * var(--scale))}
 .toolbar .actions{display:flex;gap:6px}
-.toolbar .actions button{min-height:38px;padding:4px 10px;font-size:.78rem;white-space:nowrap}
-.card{padding:10px 12px;border-radius:12px}
-.card .meta{gap:4px;margin-bottom:4px;font-size:.72rem}
+.toolbar .actions button{min-height:calc(40px * var(--scale));padding:4px 10px;font-size:calc(.78rem * var(--scale));white-space:nowrap}
+.card{flex:1;display:flex;flex-direction:column;padding:calc(12px * var(--scale)) calc(14px * var(--scale));border-radius:14px}
+.card .meta{gap:4px;margin-bottom:calc(5px * var(--scale));font-size:calc(.72rem * var(--scale))}
 .tag{padding:0 6px}
-.card .progress{display:flex;align-items:center;gap:6px;margin-bottom:4px}
-.card .progress small{font-size:.68rem;white-space:nowrap}
-.card .progress progress{flex:1;height:5px}
-.prompt{font-size:1.02rem;line-height:1.32}
-.code.block{margin:4px 0;padding:6px 8px;line-height:1.45;font-size:.8rem}
-.card .grid{gap:5px;margin:6px 0}
-label{font-size:.78rem}
-button,input,textarea,select{min-height:38px}
-button{padding:5px 10px}
-button.option{width:100%;min-height:38px;padding:5px 10px;font-size:.86rem;line-height:1.35}
-.card .controls{display:flex;gap:6px;margin:4px 0 0}
-.card .controls button{flex:1;min-height:38px;font-size:.82rem}
-.source{margin-top:4px;font-size:.72rem}
-.feedback{margin:6px 0;padding:8px 10px;border-radius:8px;font-size:.82rem}
-textarea{min-height:56px}
-.drag-picked{min-height:38px;margin:4px 0;padding:4px}
-.drag-pool button,.drag-picked button{min-height:36px}
+.card .progress{display:flex;align-items:center;gap:6px;margin-bottom:calc(6px * var(--scale))}
+.card .progress small{font-size:calc(.68rem * var(--scale));white-space:nowrap}
+.card .progress progress{flex:1;height:calc(6px * var(--scale))}
+.prompt{font-size:calc(1.08rem * var(--scale));line-height:1.38}
+.code.block{margin:calc(6px * var(--scale)) 0;padding:calc(8px * var(--scale)) calc(10px * var(--scale));line-height:1.5;font-size:calc(.82rem * var(--scale))}
+.card .grid{gap:calc(8px * var(--scale));margin:calc(10px * var(--scale)) 0}
+label{font-size:calc(.82rem * var(--scale))}
+button,input,textarea,select{min-height:calc(42px * var(--scale))}
+button{padding:calc(6px * var(--scale)) calc(10px * var(--scale))}
+button.option{width:100%;min-height:calc(46px * var(--scale));padding:calc(8px * var(--scale)) calc(12px * var(--scale));font-size:calc(.95rem * var(--scale));line-height:1.4}
+.card .controls{display:flex;gap:8px;margin:auto 0 0;padding-top:calc(8px * var(--scale))}
+.card .controls button{flex:1;min-height:calc(44px * var(--scale));font-size:calc(.9rem * var(--scale))}
+.source{margin-top:calc(8px * var(--scale));font-size:calc(.75rem * var(--scale))}
+.feedback{margin:calc(8px * var(--scale)) 0;padding:calc(10px * var(--scale)) calc(12px * var(--scale));border-radius:10px;font-size:calc(.86rem * var(--scale))}
+textarea{min-height:calc(64px * var(--scale))}
+.drag-picked{min-height:calc(42px * var(--scale));margin:4px 0;padding:4px}
+.drag-pool button,.drag-picked button{min-height:calc(38px * var(--scale))}
 .stats{grid-template-columns:repeat(2,1fr);gap:6px;margin:8px 0}
 .stats strong{font-size:1.2rem}
-.stats-list li{padding:5px 0;font-size:.82rem}
+.stats-list li{padding:5px 0;font-size:calc(.82rem * var(--scale))}
 details{margin-top:6px}
 summary{padding:6px 0}
 }
@@ -424,6 +425,18 @@ get('shuffle').addEventListener('click',() => start('random'));
 get('wrong').addEventListener('click',() => start('wrong'));
 get('practiceTab').addEventListener('click',() => show(false));
 get('statsTab').addEventListener('click',() => show(true));
+// 依裝置與螢幕尺寸調整手機版比例，讓內容剛好占滿一頁。
+function adaptDevice() {
+  const w = innerWidth, h = innerHeight;
+  const root = document.documentElement;
+  const phone = w <= 540;
+  root.dataset.device = phone ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
+  if (phone) root.style.setProperty('--scale', Math.max(.9, Math.min(1.22, Math.min(w / 390, h / 800))).toFixed(3));
+  else root.style.removeProperty('--scale');
+}
+adaptDevice();
+addEventListener('resize', adaptDevice);
+addEventListener('orientationchange', adaptDevice);
 show(false);
 </script>
 </body>
